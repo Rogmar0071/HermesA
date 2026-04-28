@@ -6,8 +6,8 @@ memory (MEMORY.md / USER.md). The MemoryManager enforces this limit.
 
 Built-in memory is always active as the first provider and cannot be removed.
 External providers (Honcho, Hindsight, Mem0, etc.) are additive — they never
-disable the built-in store. Only one external provider runs at a time to
-prevent tool schema bloat and conflicting memory backends.
+disable the built-in store.  Multiple external providers can run
+simultaneously via the ``memory.providers`` list in config.yaml.
 
 Registration:
   1. Built-in: BuiltinMemoryProvider — always present, not removable.
