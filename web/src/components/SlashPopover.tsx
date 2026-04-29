@@ -1,5 +1,4 @@
 import type { GatewayClient } from "@/lib/gatewayClient";
-import { ListItem } from "@nous-research/ui";
 import { ChevronRight } from "lucide-react";
 import {
   forwardRef,
@@ -140,14 +139,18 @@ export const SlashPopover = forwardRef<SlashPopoverHandle, Props>(
           const active = i === selected;
 
           return (
-            <ListItem
+            <button
               key={`${it.text}-${i}`}
-              active={active}
+              type="button"
               role="option"
               aria-selected={active}
               onMouseEnter={() => setSelected(i)}
               onClick={() => apply(it)}
-              className="px-3 py-1.5"
+              className={`w-full flex items-center gap-2 px-3 py-1.5 text-left cursor-pointer transition-colors ${
+                active
+                  ? "bg-primary/10 text-foreground"
+                  : "text-muted-foreground hover:bg-muted/60"
+              }`}
             >
               <ChevronRight
                 className={`h-3 w-3 shrink-0 ${active ? "text-primary" : "text-transparent"}`}
@@ -162,7 +165,7 @@ export const SlashPopover = forwardRef<SlashPopoverHandle, Props>(
                   {it.meta}
                 </span>
               )}
-            </ListItem>
+            </button>
           );
         })}
       </div>

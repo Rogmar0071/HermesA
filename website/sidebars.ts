@@ -511,7 +511,6 @@ const sidebars: SidebarsConfig = {
         'user-guide/messaging/weixin',
         'user-guide/messaging/bluebubbles',
         'user-guide/messaging/qqbot',
-        'user-guide/messaging/yuanbao',
         'user-guide/messaging/open-webui',
         'user-guide/messaging/webhooks',
       ],

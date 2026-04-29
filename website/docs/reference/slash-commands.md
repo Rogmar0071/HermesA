@@ -98,24 +98,16 @@ Type `/` in the CLI to open the autocomplete menu. Built-in commands are case-in
 
 ### Quick Commands
 
-User-defined quick commands map a short slash command to either a shell command or another slash command. Configure them in `~/.hermes/config.yaml`:
+User-defined quick commands map a short alias to a longer prompt. Configure them in `~/.hermes/config.yaml`:
 
 ```yaml
 quick_commands:
-  status:
-    type: exec
-    command: systemctl status hermes-agent
-  deploy:
-    type: exec
-    command: scripts/deploy.sh
-  inbox:
-    type: alias
-    target: /gmail unread
+  review: "Review my latest git diff and suggest improvements"
+  deploy: "Run the deployment script at scripts/deploy.sh and verify the output"
+  morning: "Check my calendar, unread emails, and summarize today's priorities"
 ```
 
-Then type `/status`, `/deploy`, or `/inbox` in the CLI or a messaging platform. Quick commands are resolved at dispatch time and may not appear in every built-in autocomplete/help table.
-
-String-only prompt shortcuts are not supported as quick commands. Put longer reusable prompts in a skill, or use `type: alias` to point at an existing slash command.
+Then type `/review`, `/deploy`, or `/morning` in the CLI. Quick commands are resolved at dispatch time and are not shown in the built-in autocomplete/help tables.
 
 ### Alias Resolution
 

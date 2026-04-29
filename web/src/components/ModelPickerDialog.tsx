@@ -1,7 +1,7 @@
-import { Button, ListItem, Spinner } from "@nous-research/ui";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { GatewayClient } from "@/lib/gatewayClient";
-import { Check, Search, X } from "lucide-react";
+import { Check, Loader2, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 /**
@@ -145,15 +145,14 @@ export function ModelPickerDialog({ gw, sessionId, onClose, onSubmit }: Props) {
       aria-labelledby="model-picker-title"
     >
       <div className="relative w-full max-w-3xl max-h-[80vh] border border-border bg-card shadow-2xl flex flex-col">
-        <Button
-          ghost
-          size="icon"
+        <button
+          type="button"
           onClick={onClose}
-          className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
+          className="absolute right-3 top-3 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
           aria-label="Close"
         >
-          <X />
-        </Button>
+          <X className="h-5 w-5" />
+        </button>
 
         <header className="p-5 pb-3 border-b border-border">
           <h2
@@ -223,10 +222,10 @@ export function ModelPickerDialog({ gw, sessionId, onClose, onSubmit }: Props) {
           </label>
 
           <div className="flex items-center gap-2 ml-auto">
-            <Button outlined onClick={onClose}>
+            <Button variant="ghost" size="sm" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={confirm} disabled={!canConfirm}>
+            <Button size="sm" onClick={confirm} disabled={!canConfirm}>
               Switch
             </Button>
           </div>
@@ -261,7 +260,7 @@ function ProviderColumn({
     <div className="border-r border-border overflow-y-auto">
       {loading && (
         <div className="flex items-center gap-2 p-4 text-xs text-muted-foreground">
-          <Spinner className="text-xs" /> loading…
+          <Loader2 className="h-3 w-3 animate-spin" /> loading…
         </div>
       )}
 
@@ -280,12 +279,14 @@ function ProviderColumn({
       {providers.map((p) => {
         const active = p.slug === selectedSlug;
         return (
-          <ListItem
+          <button
             key={p.slug}
-            active={active}
+            type="button"
             onClick={() => onSelect(p.slug)}
-            className={`items-start text-xs border-l-2 ${
-              active ? "border-l-primary" : "border-l-transparent"
+            className={`w-full text-left px-3 py-2 text-xs border-l-2 transition-colors cursor-pointer flex items-start gap-2 ${
+              active
+                ? "bg-primary/10 border-l-primary text-foreground"
+                : "border-l-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40"
             }`}
           >
             <div className="flex-1 min-w-0">
@@ -297,7 +298,7 @@ function ProviderColumn({
                 {p.slug} · {p.total_models ?? p.models?.length ?? 0} models
               </div>
             </div>
-          </ListItem>
+          </button>
         );
       })}
     </div>
@@ -358,19 +359,23 @@ function ModelColumn({
             m === currentModel && provider.slug === currentProviderSlug;
 
           return (
-            <ListItem
+            <button
               key={m}
-              active={active}
+              type="button"
               onClick={() => onSelect(m)}
               onDoubleClick={() => onConfirm(m)}
-              className="px-3 py-1.5 text-xs font-mono"
+              className={`w-full text-left px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer flex items-center gap-2 ${
+                active
+                  ? "bg-primary/15 text-foreground"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
+              }`}
             >
               <Check
                 className={`h-3 w-3 shrink-0 ${active ? "text-primary" : "text-transparent"}`}
               />
               <span className="flex-1 truncate">{m}</span>
               {isCurrent && <CurrentTag />}
-            </ListItem>
+            </button>
           );
         })
       )}

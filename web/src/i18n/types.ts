@@ -242,9 +242,6 @@ export interface Translations {
     exportConfig: string;
     importConfig: string;
     resetDefaults: string;
-    resetScopeTooltip: string;
-    confirmResetScope: string;
-    resetScopeToast: string;
     rawYaml: string;
     searchResults: string;
     fields: string;
@@ -271,6 +268,7 @@ export interface Translations {
       stt: string;
       logging: string;
       discord: string;
+      nim: string;
       auxiliary: string;
     };
   };

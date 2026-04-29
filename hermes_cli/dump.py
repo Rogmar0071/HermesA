@@ -33,14 +33,12 @@ def _get_git_commit(project_root: Path) -> str:
 
 
 def _redact(value: str) -> str:
-    """Redact all but first 4 and last 4 chars.
-
-    Thin wrapper over :func:`agent.redact.mask_secret`. Returns ``""`` for
-    an empty value (matches the historical behavior of this helper —
-    ``hermes dump`` formats empty values as blank, not as ``"(not set)"``).
-    """
-    from agent.redact import mask_secret
-    return mask_secret(value)
+    """Redact all but first 4 and last 4 chars."""
+    if not value:
+        return ""
+    if len(value) < 12:
+        return "***"
+    return value[:4] + "..." + value[-4:]
 
 
 def _gateway_status() -> str:
@@ -96,6 +94,7 @@ def _cron_summary(hermes_home: Path) -> str:
 
 def _configured_platforms() -> list[str]:
     """Return list of configured messaging platform names."""
+    config = load_config()
     checks = {
         "telegram": "TELEGRAM_BOT_TOKEN",
         "discord": "DISCORD_BOT_TOKEN",
@@ -114,7 +113,16 @@ def _configured_platforms() -> list[str]:
         "weixin": "WEIXIN_ACCOUNT_ID",
         "qqbot": "QQ_APP_ID",
     }
-    return [name for name, env in checks.items() if os.getenv(env)]
+    configured = [name for name, env in checks.items() if os.getenv(env)]
+    nim_cfg = config.get("nim", {})
+    nim_instances = nim_cfg.get("instances", []) if isinstance(nim_cfg, dict) else []
+    if "nim" not in configured and isinstance(nim_instances, list) and any(isinstance(item, dict) for item in nim_instances):
+        configured.append("nim")
+    if "nim" not in configured and os.getenv("NIM_INSTANCES", "").strip():
+        configured.append("nim")
+    if "nim" not in configured and all(os.getenv(var, "") for var in ("NIM_APP_KEY", "NIM_ACCOUNT", "NIM_TOKEN")):
+        configured.append("nim")
+    return configured
 
 
 def _memory_provider(config: dict) -> str:

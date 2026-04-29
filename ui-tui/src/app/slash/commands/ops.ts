@@ -2,7 +2,6 @@ import type {
   BrowserManageResponse,
   DelegationPauseResponse,
   ProcessStopResponse,
-  ReloadEnvResponse,
   ReloadMcpResponse,
   RollbackDiffResponse,
   RollbackListResponse,
@@ -91,70 +90,40 @@ export const opsCommands: SlashCommand[] = [
   },
 
   {
-    help: 're-read ~/.hermes/.env into the running gateway (CLI parity)',
-    name: 'reload',
-    run: (_arg, ctx) => {
-      ctx.gateway
-        .rpc<ReloadEnvResponse>('reload.env', {})
-        .then(
-          ctx.guarded<ReloadEnvResponse>(r => {
-            const n = Number(r.updated ?? 0)
-            const noun = n === 1 ? 'var' : 'vars'
-
-            ctx.transcript.sys(`reloaded .env (${n} ${noun} updated)`)
-          })
-        )
-        .catch(ctx.guardedErr)
-    }
-  },
-
-  {
     help: 'manage browser CDP connection [connect|disconnect|status]',
     name: 'browser',
     run: (arg, ctx) => {
-      const [rawAction = 'status', ...rest] = arg.trim().split(/\s+/).filter(Boolean)
-      const action = rawAction.toLowerCase()
+      const trimmed = arg.trim()
+      const [rawAction, ...rest] = trimmed ? trimmed.split(/\s+/) : ['status']
+      const action = (rawAction || 'status').toLowerCase()
 
       if (!['connect', 'disconnect', 'status'].includes(action)) {
-        return ctx.transcript.sys(
-          'usage: /browser [connect|disconnect|status] [url] · persistent: set browser.cdp_url in config.yaml'
-        )
+        return ctx.transcript.sys('usage: /browser [connect|disconnect|status] [url]')
       }
 
-      const sid = ctx.sid ?? null
-      const url = action === 'connect' ? rest.join(' ').trim() || 'http://127.0.0.1:9222' : undefined
+      const payload: Record<string, unknown> = { action }
 
-      if (url) {
-        ctx.transcript.sys(`checking Chrome remote debugging at ${url}...`)
+      if (action === 'connect') {
+        payload.url = rest.join(' ').trim() || 'http://localhost:9222'
       }
 
       ctx.gateway
-        .rpc<BrowserManageResponse>('browser.manage', { action, session_id: sid, ...(url && { url }) })
+        .rpc<BrowserManageResponse>('browser.manage', payload)
         .then(
           ctx.guarded<BrowserManageResponse>(r => {
-            // Without a session we can't subscribe to streamed
-            // browser.progress events, so flush the bundled list.
-            if (!sid) {
-              r.messages?.forEach(message => ctx.transcript.sys(message))
-            }
-
             if (action === 'status') {
               return ctx.transcript.sys(
-                r.connected
-                  ? `browser connected: ${r.url || '(url unavailable)'}`
-                  : 'browser not connected (try /browser connect <url> or set browser.cdp_url in config.yaml)'
+                r.connected ? `browser connected: ${r.url || '(url unavailable)'}` : 'browser not connected'
               )
             }
 
-            if (action === 'disconnect') {
-              return ctx.transcript.sys('browser disconnected')
+            if (action === 'connect') {
+              return ctx.transcript.sys(
+                r.connected ? `browser connected: ${r.url || '(url unavailable)'}` : 'browser connect failed'
+              )
             }
 
-            if (r.connected) {
-              ctx.transcript.sys('Browser connected to live Chrome via CDP')
-              ctx.transcript.sys(`Endpoint: ${r.url || '(url unavailable)'}`)
-              ctx.transcript.sys('next browser tool call will use this CDP endpoint')
-            }
+            ctx.transcript.sys('browser disconnected')
           })
         )
         .catch(ctx.guardedErr)
