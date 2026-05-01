@@ -1616,28 +1616,43 @@ class AIAgent:
         # Store for reuse in switch_model (so config override persists across model switches)
         self._config_context_length = _config_context_length
 
-        # Check custom_providers per-model context_length
-        if _config_context_length is None:
-            try:
-                from hermes_cli.config import get_compatible_custom_providers
-                _custom_providers = get_compatible_custom_providers(_agent_cfg)
-            except Exception:
-                _custom_providers = _agent_cfg.get("custom_providers")
-                if not isinstance(_custom_providers, list):
-                    _custom_providers = []
-            for _cp_entry in _custom_providers:
-                if not isinstance(_cp_entry, dict):
-                    continue
-                _cp_url = (_cp_entry.get("base_url") or "").rstrip("/")
-                if _cp_url and _cp_url == self.base_url.rstrip("/"):
-                    _cp_models = _cp_entry.get("models", {})
-                    if isinstance(_cp_models, dict):
-                        _cp_model_cfg = _cp_models.get(self.model, {})
-                        if isinstance(_cp_model_cfg, dict):
+        # Optional Anthropic model family hint — resolved from custom_providers
+        # below.  Lets opaque endpoint ids (TokenHub "ep-...", Bedrock
+        # application inference profiles, etc.) declare which Anthropic family
+        # they route to, so capability/substring checks in the Anthropic
+        # adapter (adaptive thinking, sampling-param stripping, output-token
+        # limits) still fire against the right family.
+        self._anthropic_model_family: Optional[str] = None
+
+        # Check custom_providers per-model settings.  We scan unconditionally
+        # now (previously this ran only when model.context_length was unset)
+        # because the custom_providers entry can also carry the optional
+        # ``anthropic_model_family`` override, which is independent of
+        # context_length and must be resolved in every init path.
+        try:
+            from hermes_cli.config import get_compatible_custom_providers
+            _custom_providers = get_compatible_custom_providers(_agent_cfg)
+        except Exception:
+            _custom_providers = _agent_cfg.get("custom_providers")
+            if not isinstance(_custom_providers, list):
+                _custom_providers = []
+        for _cp_entry in _custom_providers:
+            if not isinstance(_cp_entry, dict):
+                continue
+            _cp_url = (_cp_entry.get("base_url") or "").rstrip("/")
+            if _cp_url and _cp_url == self.base_url.rstrip("/"):
+                _cp_models = _cp_entry.get("models", {})
+                if isinstance(_cp_models, dict):
+                    _cp_model_cfg = _cp_models.get(self.model, {})
+                    if isinstance(_cp_model_cfg, dict):
+                        # Per-model context_length (only honored when the
+                        # top-level model.context_length wasn't set).
+                        if _config_context_length is None:
                             _cp_ctx = _cp_model_cfg.get("context_length")
                             if _cp_ctx is not None:
                                 try:
                                     _config_context_length = int(_cp_ctx)
+                                    self._config_context_length = _config_context_length
                                 except (TypeError, ValueError):
                                     logger.warning(
                                         "Invalid context_length for model %r in "
@@ -1652,7 +1667,11 @@ class AIAgent:
                                         f"  Falling back to auto-detected context window.\n",
                                         file=sys.stderr,
                                     )
-                    break
+                        # Per-model Anthropic family override.
+                        _cp_family = _cp_model_cfg.get("anthropic_model_family")
+                        if isinstance(_cp_family, str) and _cp_family.strip():
+                            self._anthropic_model_family = _cp_family.strip()
+                break
         
         # Select context engine: config-driven (like memory providers).
         # 1. Check config.yaml context.engine setting
@@ -6912,6 +6931,7 @@ class AIAgent:
                 context_length=ctx_len,
                 base_url=getattr(self, "_anthropic_base_url", None),
                 fast_mode=(self.request_overrides or {}).get("speed") == "fast",
+                anthropic_model_family=getattr(self, "_anthropic_model_family", None),
             )
 
         # AWS Bedrock native Converse API — bypasses the OpenAI client entirely.
@@ -7449,6 +7469,7 @@ class AIAgent:
                     tools=[memory_tool_def], max_tokens=5120,
                     reasoning_config=None,
                     preserve_dots=self._anthropic_preserve_dots(),
+                    anthropic_model_family=getattr(self, "_anthropic_model_family", None),
                 )
                 response = self._anthropic_messages_create(ant_kwargs)
             elif not _aux_available:
@@ -8561,7 +8582,8 @@ class AIAgent:
                     _ant_kw = _tsum.build_kwargs(model=self.model, messages=api_messages, tools=None,
                                    max_tokens=self.max_tokens, reasoning_config=self.reasoning_config,
                                    is_oauth=self._is_anthropic_oauth,
-                                   preserve_dots=self._anthropic_preserve_dots())
+                                   preserve_dots=self._anthropic_preserve_dots(),
+                                   anthropic_model_family=getattr(self, "_anthropic_model_family", None))
                     summary_response = self._anthropic_messages_create(_ant_kw)
                     _summary_result = _tsum.normalize_response(summary_response, strip_tool_prefix=self._is_anthropic_oauth)
                     final_response = (_summary_result.content or "").strip()
@@ -8591,7 +8613,8 @@ class AIAgent:
                     _ant_kw2 = _tretry.build_kwargs(model=self.model, messages=api_messages, tools=None,
                                     is_oauth=self._is_anthropic_oauth,
                                     max_tokens=self.max_tokens, reasoning_config=self.reasoning_config,
-                                    preserve_dots=self._anthropic_preserve_dots())
+                                    preserve_dots=self._anthropic_preserve_dots(),
+                                    anthropic_model_family=getattr(self, "_anthropic_model_family", None))
                     retry_response = self._anthropic_messages_create(_ant_kw2)
                     _retry_result = _tretry.normalize_response(retry_response, strip_tool_prefix=self._is_anthropic_oauth)
                     final_response = (_retry_result.content or "").strip()
