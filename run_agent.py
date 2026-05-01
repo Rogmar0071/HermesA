@@ -2700,15 +2700,29 @@ class AIAgent:
                 # the raw messages plus a small summarisation instruction.
                 old_threshold = threshold
                 new_threshold = aux_context
-                self.context_compressor.threshold_tokens = new_threshold
-                # Keep threshold_percent in sync so future main-model
-                # context_length changes (update_model) re-derive from a
-                # sensible number rather than the original too-high value.
                 main_ctx = self.context_compressor.context_length
-                if main_ctx:
-                    self.context_compressor.threshold_percent = (
-                        new_threshold / main_ctx
+                # If the active threshold came from an absolute token override,
+                # lower that session-scoped override as well.  Otherwise a later
+                # model switch/update_model() would recompute from the stale
+                # too-high override and undo this feasibility correction.
+                if getattr(
+                    self.context_compressor,
+                    "threshold_tokens_override",
+                    None,
+                ) is not None:
+                    self.context_compressor.set_threshold_tokens_override(
+                        new_threshold,
+                        update_percent=True,
                     )
+                else:
+                    self.context_compressor.threshold_tokens = new_threshold
+                    # Keep threshold_percent in sync so future main-model
+                    # context_length changes (update_model) re-derive from a
+                    # sensible number rather than the original too-high value.
+                    if main_ctx:
+                        self.context_compressor.threshold_percent = (
+                            new_threshold / main_ctx
+                        )
                 safe_pct = int((aux_context / main_ctx) * 100) if main_ctx else 50
                 # Build human-readable "model (provider)" labels for both
                 # the main model and the compression model so users can
