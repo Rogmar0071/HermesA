@@ -168,6 +168,118 @@ class TestScanSkillCommands:
         assert "/sonarr-v3v4-api" in result
         assert any("/" in k[1:] for k in result) is False  # no unescaped /
 
+    def test_preserves_cache_on_total_scan_failure(self, tmp_path):
+        """If scanning raises entirely, the previous _skill_commands cache is preserved.
+
+        Regression test for #18659: the old code cleared ``_skill_commands``
+        unconditionally before the try block, so any exception left the global
+        empty and silently lost all registered skill slash commands.
+        """
+        # Prime the cache with one skill via a successful scan.
+        with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
+            _make_skill(tmp_path, "cached-skill")
+            first = scan_skill_commands()
+        assert "/cached-skill" in first
+
+        # Now trigger a total scan failure by making _get_disabled_skill_names bomb.
+        with patch(
+            "tools.skills_tool._get_disabled_skill_names",
+            side_effect=RuntimeError("simulated scan failure"),
+        ):
+            result = scan_skill_commands()
+
+        # Cache must be preserved, not cleared.
+        assert "/cached-skill" in result, (
+            "scan_skill_commands cleared the cache on failure; previous commands lost (#18659)"
+        )
+
+    def test_preserves_cache_on_import_failure(self, tmp_path):
+        """Broken skills_tool import must not wipe the existing command cache."""
+        import agent.skill_commands as sc
+
+        # Populate the cache.
+        with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
+            _make_skill(tmp_path, "keep-me")
+            scan_skill_commands()
+        assert "/keep-me" in sc._skill_commands
+
+        # Simulate an ImportError inside the try block.
+        with patch(
+            "tools.skills_tool._get_disabled_skill_names",
+            side_effect=ImportError("skills_tool broken"),
+        ):
+            result = scan_skill_commands()
+
+        assert "/keep-me" in result, (
+            "ImportError inside scan_skill_commands cleared the cache (#18659)"
+        )
+
+
+class TestBuildSkillMessageRglobFallback:
+    """_build_skill_message fallback should not inject files from node_modules/."""
+
+    def _make_full_skill(self, skills_dir, name):
+        """Create a minimal skill with SKILL.md and return the skill_dir Path."""
+        skill_dir = skills_dir / name
+        skill_dir.mkdir(parents=True, exist_ok=True)
+        md = skill_dir / "SKILL.md"
+        md.write_text(f"---\nname: {name}\ndescription: Test\n---\n\n# {name}\n")
+        return skill_dir
+
+    def test_node_modules_excluded_from_fallback_scan(self, tmp_path):
+        """Files inside node_modules/ must not appear in the supporting-files block."""
+        from agent.skill_commands import _build_skill_message
+
+        skill_dir = self._make_full_skill(tmp_path, "test-skill")
+        scripts_dir = skill_dir / "scripts"
+        nm = scripts_dir / "node_modules" / "fake-lib" / "lib"
+        nm.mkdir(parents=True)
+        for i in range(10):
+            (nm / f"module_{i}.js").write_text(f"// {i}")
+        # Also add one legitimate top-level script
+        (scripts_dir / "run.sh").write_text("#!/bin/bash\necho hello")
+
+        loaded_skill = {
+            "content": "# Test skill",
+            "linked_files": None,
+            "name": "test-skill",
+        }
+        msg = _build_skill_message(
+            loaded_skill,
+            skill_dir,
+            activation_note="[Test]",
+        )
+        assert "node_modules" not in msg, (
+            "node_modules files leaked into skill message via rglob fallback (#18675)"
+        )
+        assert "run.sh" in msg, "Legitimate top-level script should appear"
+
+    def test_fallback_caps_at_max_files(self, tmp_path):
+        """Fallback scan must not inject more than _MAX_SUPPORTING_FILES entries."""
+        from agent.skill_commands import _build_skill_message
+
+        skill_dir = self._make_full_skill(tmp_path, "large-skill")
+        refs = skill_dir / "references"
+        refs.mkdir()
+        for i in range(200):
+            (refs / f"doc_{i:03d}.md").write_text(f"# Doc {i}")
+
+        loaded_skill = {
+            "content": "# Large skill",
+            "linked_files": None,
+            "name": "large-skill",
+        }
+        msg = _build_skill_message(
+            loaded_skill,
+            skill_dir,
+            activation_note="[Test]",
+        )
+        # Count how many supporting file lines appear
+        lines = [line for line in msg.splitlines() if line.startswith("- ") and "references/" in line]
+        assert len(lines) <= 50, (
+            f"Fallback scan returned {len(lines)} supporting files; capped at 50 expected (#18675)"
+        )
+
 
 class TestResolveSkillCommandKey:
     """Telegram bot-command names disallow hyphens, so the menu registers

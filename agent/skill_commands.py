@@ -177,13 +177,31 @@ def _build_skill_message(
             supporting.extend(entries)
 
     if not supporting and skill_dir:
+        # Fallback scan: mirror skill_view's non-recursive, extension-based
+        # logic to avoid injecting thousands of files from nested dependency
+        # dirs like node_modules/ or .venv/. See #18675.
+        _SKIP_DIRS = frozenset(
+            {
+                "node_modules", ".venv", "venv", "__pycache__",
+                ".git", ".tox", "dist", "build", ".mypy_cache",
+            }
+        )
+        _MAX_SUPPORTING_FILES = 50
         for subdir in ("references", "templates", "scripts", "assets"):
             subdir_path = skill_dir / subdir
-            if subdir_path.exists():
-                for f in sorted(subdir_path.rglob("*")):
-                    if f.is_file() and not f.is_symlink():
-                        rel = str(f.relative_to(skill_dir))
-                        supporting.append(rel)
+            if not subdir_path.exists():
+                continue
+            for f in sorted(subdir_path.rglob("*")):
+                if len(supporting) >= _MAX_SUPPORTING_FILES:
+                    break
+                # Skip any file whose path passes through a ignored directory.
+                if any(part in _SKIP_DIRS for part in f.parts):
+                    continue
+                if f.is_file() and not f.is_symlink():
+                    rel = str(f.relative_to(skill_dir))
+                    supporting.append(rel)
+            if len(supporting) >= _MAX_SUPPORTING_FILES:
+                break
 
     if supporting and skill_dir:
         try:
@@ -219,7 +237,13 @@ def scan_skill_commands() -> Dict[str, Dict[str, Any]]:
         Dict mapping "/skill-name" to {name, description, skill_md_path, skill_dir}.
     """
     global _skill_commands
-    _skill_commands = {}
+    # Snapshot current state so we can roll back on total scan failure.
+    # The clear must NOT happen unconditionally before the try block — if
+    # the scan raises (broken import, unreadable skills dir, etc.) the
+    # previous commands would be silently discarded. See #18659.
+    previous = _skill_commands.copy()
+    fresh: Dict[str, Dict[str, Any]] = {}
+    scan_error: Exception | None = None
     try:
         from tools.skills_tool import SKILLS_DIR, _parse_frontmatter, skill_matches_platform, _get_disabled_skill_names
         from agent.skill_utils import get_external_skills_dirs, iter_skill_index_files
@@ -264,7 +288,7 @@ def scan_skill_commands() -> Dict[str, Dict[str, Any]]:
                     cmd_name = _SKILL_MULTI_HYPHEN.sub('-', cmd_name).strip('-')
                     if not cmd_name:
                         continue
-                    _skill_commands[f"/{cmd_name}"] = {
+                    fresh[f"/{cmd_name}"] = {
                         "name": name,
                         "description": description or f"Invoke the {name} skill",
                         "skill_md_path": str(skill_md),
@@ -272,8 +296,23 @@ def scan_skill_commands() -> Dict[str, Dict[str, Any]]:
                     }
                 except Exception:
                     continue
-    except Exception:
-        pass
+    except Exception as exc:
+        scan_error = exc
+
+    if scan_error is not None:
+        # Scan failed entirely (e.g. broken import, unreadable skills dir).
+        # Preserve the previous commands so callers keep working; log the
+        # error so it isn't silently swallowed.
+        logger.warning(
+            "scan_skill_commands: scan failed, preserving %d cached command(s). Error: %s",
+            len(previous),
+            scan_error,
+        )
+        # Do NOT overwrite _skill_commands — leave the cached state intact.
+        return _skill_commands
+
+    # Scan succeeded — atomically replace the global with the fresh results.
+    _skill_commands = fresh
     return _skill_commands
 
 
