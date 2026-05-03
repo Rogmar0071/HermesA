@@ -304,11 +304,31 @@ def _iter_custom_providers(config: Optional[dict] = None):
         yield _normalize_custom_pool_name(name), entry
 
 
-def get_custom_provider_pool_key(base_url: str) -> Optional[str]:
-    """Look up the custom_providers list in config.yaml and return 'custom:<name>' for a matching base_url.
+def get_custom_provider_pool_key(
+    base_url: str, provider_name: Optional[str] = None
+) -> Optional[str]:
+    """Look up the custom_providers list in config.yaml and return 'custom:<name>'.
+
+    When *provider_name* is supplied the lookup is done by name first (exact
+    match after normalisation), falling back to base_url comparison only when
+    the named provider cannot be found.  This prevents the ambiguity that
+    arises when multiple providers share the same base_url — without a name
+    hint the function previously always returned the *first* match, which is
+    wrong for any provider other than the first one.
 
     Returns None if no match is found.
     """
+    if not base_url and not provider_name:
+        return None
+
+    # Fast path: match by name when the caller knows which provider is active.
+    if provider_name:
+        normalized_name = _normalize_custom_pool_name(provider_name)
+        for norm_name, entry in _iter_custom_providers():
+            if norm_name == normalized_name:
+                return f"{CUSTOM_POOL_PREFIX}{norm_name}"
+        # Name not found — fall through to URL matching as a best-effort.
+
     if not base_url:
         return None
     normalized_url = base_url.strip().rstrip("/")
@@ -1524,8 +1544,13 @@ def _seed_custom_pool(pool_key: str, entries: List[PooledCredential]) -> Tuple[b
                     model_api_key = v.strip()
                     break
             if model_provider == "custom" and model_base_url and model_api_key:
-                # Check if this model's base_url matches our custom provider
-                matched_key = get_custom_provider_pool_key(model_base_url)
+                # Check if this model's base_url matches our custom provider.
+                # Pass model.provider as the name hint so that two providers
+                # sharing the same base_url are distinguished correctly (#19083).
+                _name_hint = str(model_cfg.get("name") or "").strip() or None
+                matched_key = get_custom_provider_pool_key(
+                    model_base_url, provider_name=_name_hint
+                )
                 if matched_key == pool_key:
                     source = "model_config"
                     if not _is_suppressed(pool_key, source):

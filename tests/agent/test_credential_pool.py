@@ -866,6 +866,44 @@ def test_get_custom_provider_pool_key(tmp_path, monkeypatch):
     assert get_custom_provider_pool_key("") is None
 
 
+def test_get_custom_provider_pool_key_disambiguates_shared_base_url(tmp_path, monkeypatch):
+    """#19083 — two providers sharing the same base_url must resolve to the right pool key.
+
+    Previously the function always returned the first match; passing a provider_name
+    now selects the correct entry regardless of iteration order.
+    """
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
+    (tmp_path / "hermes").mkdir(parents=True, exist_ok=True)
+    import yaml
+    config_path = tmp_path / "hermes" / "config.yaml"
+    shared_url = "http://gateway.local:4000"
+    config_path.write_text(yaml.dump({
+        "custom_providers": [
+            {"name": "provider-a", "base_url": shared_url, "api_key": "sk-aaa"},
+            {"name": "provider-b", "base_url": shared_url, "api_key": "sk-bbb"},
+        ]
+    }))
+
+    from agent.credential_pool import get_custom_provider_pool_key
+
+    # Without name hint both URLs map to the first entry (existing behaviour,
+    # preserved for backward-compat with single-provider setups).
+    assert get_custom_provider_pool_key(shared_url) == "custom:provider-a"
+
+    # With a name hint each provider resolves to its own pool key.
+    assert get_custom_provider_pool_key(shared_url, provider_name="provider-a") == "custom:provider-a"
+    assert get_custom_provider_pool_key(shared_url, provider_name="provider-b") == "custom:provider-b"
+    # Name matching is case- and whitespace-insensitive.
+    assert get_custom_provider_pool_key(shared_url, provider_name="Provider-B") == "custom:provider-b"
+    assert get_custom_provider_pool_key(shared_url, provider_name="Provider B") == "custom:provider-b"
+
+    # Name hint for an unknown provider falls back to URL matching.
+    assert get_custom_provider_pool_key(shared_url, provider_name="provider-x") == "custom:provider-a"
+
+    # Name-only lookup (no base_url) works when name is known.
+    assert get_custom_provider_pool_key("", provider_name="provider-b") == "custom:provider-b"
+
+
 def test_list_custom_pool_providers(tmp_path, monkeypatch):
     """list_custom_pool_providers returns custom: pool keys from auth.json."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
