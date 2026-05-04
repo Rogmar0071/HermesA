@@ -9,6 +9,18 @@
   width: 100%;
 }
 
+.hermes-kanban ::selection {
+  background: rgba(127, 127, 127, 0.35);
+  background: color-mix(in srgb, var(--color-ring) 35%, transparent);
+  color: var(--color-foreground);
+}
+
+.hermes-kanban ::-moz-selection {
+  background: rgba(127, 127, 127, 0.35);
+  background: color-mix(in srgb, var(--color-ring) 35%, transparent);
+  color: var(--color-foreground);
+}
+
 /* ---- Columns layout -------------------------------------------------- */
 
 .hermes-kanban-columns {
@@ -410,12 +422,23 @@
   color: var(--color-foreground);
   min-width: 6rem;
 }
+/* Shared chip styling for code/JSON snippets in the drawer (event
+   payloads, run metadata). Layout-specific props (padding, max-width,
+   white-space, …) stay on each individual class. */
+.hermes-kanban-event-payload,
+.hermes-kanban-run-meta {
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--color-card) 92%, var(--color-foreground) 8%);
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  border-radius: var(--radius-sm, 0.25rem);
+}
+
 .hermes-kanban-event-payload {
-  color: var(--color-muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 280px;
+  padding: 0.05rem 0.25rem;
 }
 
 .hermes-kanban-drawer-comment-row {
@@ -752,8 +775,8 @@
 .hermes-kanban-run-meta {
   display: block;
   font-size: 0.65rem;
-  padding: 0.15rem 0 0;
-  color: var(--color-muted-foreground);
+  margin-top: 0.2rem;
+  padding: 0.2rem 0.3rem;
   white-space: pre-wrap;
   word-break: break-word;
   font-family: var(--font-mono, ui-monospace, monospace);
