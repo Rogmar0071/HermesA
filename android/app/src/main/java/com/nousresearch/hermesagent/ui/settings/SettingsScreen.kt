@@ -1,0 +1,328 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package com.nousresearch.hermesagent.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nousresearch.hermesagent.backend.BackendKind
+import com.nousresearch.hermesagent.data.ProviderPresets
+import com.nousresearch.hermesagent.ui.i18n.AppLanguage
+import com.nousresearch.hermesagent.ui.i18n.LocalHermesStrings
+import com.nousresearch.hermesagent.ui.shell.ShellActionItem
+
+@Composable
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = viewModel(),
+    extraBottomSpacing: Dp = 0.dp,
+    onContextActionsChanged: (List<ShellActionItem>) -> Unit = {},
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val strings = LocalHermesStrings.current
+    val scrollState = rememberScrollState()
+    val selectedPreset = ProviderPresets.find(uiState.provider)
+
+    SideEffect {
+        onContextActionsChanged(emptyList())
+    }
+
+    MaterialTheme {
+        Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 920.dp)
+                        .verticalScroll(scrollState)
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(bottom = extraBottomSpacing),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsHelpCard(
+                        providerLabel = selectedPreset?.label ?: uiState.provider,
+                        strings = strings,
+                    )
+                    LanguagePickerCard(
+                        currentLanguageTag = uiState.languageTag,
+                        onSelectLanguage = viewModel::selectLanguage,
+                        strings = strings,
+                    )
+                    OnDeviceInferenceCard(
+                        onDeviceBackend = uiState.onDeviceBackend,
+                        onSelectBackend = viewModel::updateOnDeviceBackend,
+                        onStartRuntime = viewModel::startLocalRuntimeForFlavor,
+                        summary = uiState.onDeviceSummary,
+                        strings = strings,
+                    )
+                    LocalModelDownloadsSection(
+                        dataSaverMode = uiState.dataSaverMode,
+                        onDataSaverModeChange = viewModel::updateDataSaverMode,
+                        selectedBackend = uiState.onDeviceBackend,
+                        onRuntimeFlavorSelected = viewModel::syncOnDeviceBackendWithRuntimeFlavor,
+                        onCompletedDownloadReady = viewModel::startLocalRuntimeForFlavor,
+                    )
+
+                    RemoteFallbackCard(
+                        providerId = uiState.provider,
+                        providerLabel = selectedPreset?.label ?: uiState.provider,
+                        baseUrl = uiState.baseUrl,
+                        model = uiState.model,
+                        apiKey = uiState.apiKey,
+                        onSelectProvider = viewModel::updateProvider,
+                        onBaseUrlChange = viewModel::updateBaseUrl,
+                        onModelChange = viewModel::updateModel,
+                        onApiKeyChange = viewModel::updateApiKey,
+                        onSave = viewModel::save,
+                        strings = strings,
+                    )
+
+                    ToolProfileCard()
+
+                    if (uiState.status.isNotBlank()) {
+                        Text(uiState.status)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsHelpCard(
+    providerLabel: String,
+    strings: com.nousresearch.hermesagent.ui.i18n.HermesStrings,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Text("New here?")
+            Text(strings.settingsNewHereTitle.ifBlank { "New here?" }, style = MaterialTheme.typography.titleMedium)
+            Text(strings.settingsHelpStart)
+            // Use Accounts if you want Corr3xt-based sign-in flows
+            Text(strings.settingsHelpAccounts)
+            Text(strings.currentProviderProfile(providerLabel))
+        }
+    }
+}
+
+@Composable
+private fun RemoteFallbackCard(
+    providerId: String,
+    providerLabel: String,
+    baseUrl: String,
+    model: String,
+    apiKey: String,
+    onSelectProvider: (String) -> Unit,
+    onBaseUrlChange: (String) -> Unit,
+    onModelChange: (String) -> Unit,
+    onApiKeyChange: (String) -> Unit,
+    onSave: () -> Unit,
+    strings: com.nousresearch.hermesagent.ui.i18n.HermesStrings,
+) {
+    val providerPreset = ProviderPresets.find(providerId)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(strings.remoteFallbackTitle(), style = MaterialTheme.typography.titleMedium)
+            Text(strings.remoteFallbackDescription(), style = MaterialTheme.typography.bodySmall)
+            Text(strings.providerLabel(), style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ProviderPresets.defaults.forEach { preset ->
+                    Button(
+                        onClick = { onSelectProvider(preset.id) },
+                        enabled = preset.id != providerId,
+                    ) {
+                        Text(preset.label)
+                    }
+                }
+            }
+            Text(strings.currentProviderProfile(providerLabel), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = baseUrl,
+                onValueChange = onBaseUrlChange,
+                label = { Text(strings.baseUrlLabel()) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            providerPreset?.modelHint?.takeIf { it.isNotBlank() }?.let { modelHint ->
+                Button(onClick = { onModelChange(modelHint) }) {
+                    Text(strings.suggestedModelSummary(modelHint))
+                }
+            }
+            OutlinedTextField(
+                value = model,
+                onValueChange = onModelChange,
+                label = { Text(strings.modelLabel()) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = onApiKeyChange,
+                label = { Text(strings.apiKeyLabel()) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(strings.apiKeyHelp(), style = MaterialTheme.typography.bodySmall)
+            Button(onClick = onSave) {
+                Text(strings.saveLabel())
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnDeviceInferenceCard(
+    onDeviceBackend: String,
+    onSelectBackend: (String) -> Unit,
+    onStartRuntime: (String) -> Unit,
+    summary: String,
+    strings: com.nousresearch.hermesagent.ui.i18n.HermesStrings,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(strings.onDeviceInferenceTitle.ifBlank { "On-device inference" }, style = MaterialTheme.typography.titleMedium)
+            Text(strings.onDeviceInferenceDescription, style = MaterialTheme.typography.bodySmall)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = {
+                        onSelectBackend(BackendKind.LLAMA_CPP.persistedValue)
+                        onStartRuntime("GGUF")
+                    },
+                    enabled = onDeviceBackend != BackendKind.LLAMA_CPP.persistedValue,
+                ) {
+                    Text(strings.llamaCppLabel.ifBlank { "llama.cpp (GGUF)" })
+                }
+                Button(
+                    onClick = {
+                        onSelectBackend(BackendKind.LITERT_LM.persistedValue)
+                        onStartRuntime("LiteRT-LM")
+                    },
+                    enabled = onDeviceBackend != BackendKind.LITERT_LM.persistedValue,
+                ) {
+                    Text(strings.liteRtLmLabel.ifBlank { "LiteRT-LM" })
+                }
+                Button(
+                    onClick = { onSelectBackend(BackendKind.NONE.persistedValue) },
+                    enabled = onDeviceBackend != BackendKind.NONE.persistedValue,
+                ) {
+                    Text(strings.remoteOnly())
+                }
+            }
+            Text(strings.llamaCppDescription, style = MaterialTheme.typography.bodySmall)
+            Text(strings.liteRtLmDescription, style = MaterialTheme.typography.bodySmall)
+            Text(localizedOnDeviceSummary(summary, strings), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private fun localizedOnDeviceSummary(
+    summary: String,
+    strings: com.nousresearch.hermesagent.ui.i18n.HermesStrings,
+): String {
+    val trimmed = summary.trim()
+    return when {
+        trimmed.isBlank() -> strings.noCompatibleLocalModel
+        trimmed.startsWith("No preferred local model") -> strings.noCompatibleLocalModel
+        trimmed.startsWith("Preferred local model:") ->
+            "${strings.preferredLocalModel}: ${trimmed.substringAfter(':').trim()}"
+        else -> trimmed
+    }
+}
+
+@Composable
+private fun LanguagePickerCard(
+    currentLanguageTag: String,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    strings: com.nousresearch.hermesagent.ui.i18n.HermesStrings,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(strings.appLanguageTitle.ifBlank { "App language" }, style = MaterialTheme.typography.titleMedium)
+            Text(strings.appLanguageDescription, style = MaterialTheme.typography.bodySmall)
+            // Supported flags: 🇬🇧 🇨🇳 🇪🇸 🇩🇪 🇵🇹 🇫🇷
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AppLanguage.entries.forEach { language ->
+                    Button(
+                        onClick = { onSelectLanguage(language) },
+                        enabled = currentLanguageTag != language.tag,
+                    ) {
+                        Text("${language.flag} ${language.nativeLabel}")
+                    }
+                }
+            }
+        }
+    }
+}
