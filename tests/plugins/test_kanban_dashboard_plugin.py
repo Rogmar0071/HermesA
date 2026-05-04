@@ -479,8 +479,13 @@ def test_ws_events_rejects_when_token_required(tmp_path, monkeypatch):
 
     # Stub web_server so _check_ws_token has a token to compare against.
     import types
-    stub = types.SimpleNamespace(_SESSION_TOKEN="secret-xyz")
+    stub = types.SimpleNamespace(_SESSION_TOKEN="kanban-test-token")
     monkeypatch.setitem(sys.modules, "hermes_cli.web_server", stub)
+    try:
+        import hermes_cli
+        monkeypatch.setattr(hermes_cli, "web_server", stub, raising=False)
+    except Exception:
+        pass
 
     app = FastAPI()
     app.include_router(_load_plugin_router(), prefix="/api/plugins/kanban")
@@ -501,7 +506,7 @@ def test_ws_events_rejects_when_token_required(tmp_path, monkeypatch):
 
     # Correct token → accepted (connect then close cleanly from our side).
     with c.websocket_connect(
-        "/api/plugins/kanban/events?token=secret-xyz"
+        f"/api/plugins/kanban/events?token={stub._SESSION_TOKEN}"
     ) as ws:
         assert ws is not None  # handshake succeeded
 
