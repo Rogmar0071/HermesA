@@ -2598,7 +2598,7 @@ def run_gateway(verbose: int = 0, quiet: bool = False, replace: bool = False):
         success = asyncio.run(start_gateway(replace=replace, verbosity=verbosity))
     except KeyboardInterrupt:
         print("\nGateway stopped.")
-        return
+        sys.exit(0)
     if not success:
         sys.exit(1)
 
