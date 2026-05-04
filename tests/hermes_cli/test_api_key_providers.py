@@ -1,6 +1,8 @@
 """Tests for API-key provider support (z.ai/GLM, Kimi, MiniMax, AI Gateway)."""
 
+import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -995,6 +997,41 @@ class TestZaiEndpointAutoDetect:
         )
         creds = resolve_api_key_provider_credentials("zai")
         assert creds["base_url"] == "https://api.z.ai/api/coding/paas/v4"
+
+    def test_probe_success_persists_detected_endpoint(self, monkeypatch):
+        monkeypatch.setenv("GLM_API_KEY", "glm-coding-key")
+        hermes_home = Path(os.environ["HERMES_HOME"])
+        (hermes_home / "auth.json").write_text(json.dumps({
+            "version": 1,
+            "active_provider": "openai-codex",
+            "providers": {
+                "openai-codex": {
+                    "tokens": {
+                        "access_token": "codex-at",
+                        "refresh_token": "codex-rt",
+                    }
+                }
+            },
+        }))
+        monkeypatch.setattr(
+            "hermes_cli.auth.detect_zai_endpoint",
+            lambda *a, **kw: {
+                "id": "coding-global",
+                "base_url": "https://api.z.ai/api/coding/paas/v4",
+                "model": "glm-5.1",
+                "label": "Global (Coding Plan)",
+            },
+        )
+
+        creds = resolve_api_key_provider_credentials("zai")
+
+        assert creds["base_url"] == "https://api.z.ai/api/coding/paas/v4"
+        payload = json.loads((hermes_home / "auth.json").read_text())
+        detected = payload["providers"]["zai"]["detected_endpoint"]
+        assert detected["base_url"] == "https://api.z.ai/api/coding/paas/v4"
+        assert detected["endpoint_id"] == "coding-global"
+        assert detected["model"] == "glm-5.1"
+        assert payload.get("active_provider") != "zai"
 
     def test_probe_failure_falls_back_to_default(self, monkeypatch):
         monkeypatch.setenv("GLM_API_KEY", "glm-key")
