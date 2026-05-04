@@ -1754,6 +1754,7 @@ class FeishuAdapter(BasePlatformAdapter):
         message_id: str,
         content: str,
         *,
+        metadata=None,
         finalize: bool = False,
     ) -> SendResult:
         """Edit a previously sent Feishu text/post message."""
